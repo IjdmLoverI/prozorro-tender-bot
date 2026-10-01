@@ -1,0 +1,162 @@
+{
+  "data": [
+    {
+      "dateModified": "2026-10-01T14:24:28.226043+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "4ad8dcb8fde446bc9d544c715fd5d2b8"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:27.664104+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "06e299f3ad1e4eb2856531efca67fb88"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:26.855730+03:00",
+      "status": "active.tendering",
+      "procurementMethodType": "aboveThreshold",
+      "tenderPeriod": {
+        "startDate": "2026-10-01T14:22:15.223019+03:00",
+        "endDate": "2026-10-19T09:00:00+03:00"
+      },
+      "id": "56e95b82c310410d9774ac1648c95049"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:26.788353+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "c1f7ddeb19c44feab99e21b4cbe50be5"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:25.269261+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "6c712603f9544398a59a6dea87394bbc"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:25.131130+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "742abcf98fcb4e34afe10215ad297ce2"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:24.322021+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "9a0bdc674ff64ff782aa180e77f59e89"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:23.363613+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "2f7bcd9ab1284ab0a3ee37fed06ba09f"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:22.461547+03:00",
+      "status": "active.awarded",
+      "procurementMethodType": "aboveThreshold",
+      "tenderPeriod": {
+        "startDate": "2026-08-31T16:33:08.162019+03:00",
+        "endDate": "2026-09-10T00:00:00+03:00"
+      },
+      "id": "14a5508b54b242d7b291e5a75b505b00"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:21.881217+03:00",
+      "status": "active.tendering",
+      "procurementMethodType": "aboveThreshold",
+      "tenderPeriod": {
+        "startDate": "2026-10-01T14:23:50.168497+03:00",
+        "endDate": "2026-10-19T00:00:00+03:00"
+      },
+      "id": "76f09881ed5a45c6a2f208d8f85478d1"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:21.884231+03:00",
+      "status": "active.enquiries",
+      "tenderPeriod": {
+        "startDate": "2026-10-02T17:00:00+03:00",
+        "endDate": "2026-10-07T00:00:00+03:00"
+      },
+      "procurementMethodType": "belowThreshold",
+      "id": "ceaf90d83f3b47e58032264390a5c08b"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:21.614603+03:00",
+      "status": "active.awarded",
+      "procurementMethodType": "aboveThreshold",
+      "tenderPeriod": {
+        "startDate": "2026-09-09T15:02:18.793712+03:00",
+        "endDate": "2026-09-25T09:00:00+03:00"
+      },
+      "id": "dfd1b495d2a14d9b8a3a6ec60d11e4f0"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:21.592333+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "2560f351073641098d35af9fdfaff7ea"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:18.966600+03:00",
+      "status": "active.awarded",
+      "procurementMethodType": "aboveThreshold",
+      "tenderPeriod": {
+        "startDate": "2026-09-10T16:36:31.174151+03:00",
+        "endDate": "2026-09-26T01:00:00+03:00"
+      },
+      "id": "b9bf800cbc094497b86ba8ab60c137bb"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:19.001358+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "d6cc884b8b894fca9e5eab39612362cb"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:18.967731+03:00",
+      "procurementMethodType": "priceQuotation",
+      "status": "active.awarded",
+      "tenderPeriod": {
+        "startDate": "2026-09-25T18:05:59.672601+03:00",
+        "endDate": "2026-09-30T00:00:00+03:00"
+      },
+      "id": "8c9ed8498fa94dac92afed725bede7e6"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:18.842191+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "532b3891278c4b269805f3fc61641e8c"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:18.565733+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "e3a4061454ca46a7b6f60b63df25b42f"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:17.399330+03:00",
+      "procurementMethodType": "reporting",
+      "status": "active",
+      "id": "0e28d822b1ce4c0886212377aecb1e42"
+    },
+    {
+      "dateModified": "2026-10-01T14:24:17.360702+03:00",
+      "procurementMethodType": "reporting",
+      "status": "complete",
+      "id": "3f876b6c9a814a03bfd37b844ff5035d"
+    }
+  ],
+  "next_page": {
+    "offset": "1790852511.973.1.d2419b9a564e96bd1540c00856acb384",
+    "path": "/api/2.5/tenders?limit=1000&descending=1&opt_fields=procurementMethodType%2Cstatus%2CtenderPeriod&offset=1790852511.973.1.d2419b9a564e96bd1540c00856acb384",
+    "uri": "https://public-api.prozorro.gov.ua/api/2.5/tenders?limit=1000&descending=1&opt_fields=procurementMethodType%2Cstatus%2CtenderPeriod&offset=1790852511.973.1.d2419b9a564e96bd1540c00856acb384"
+  },
+  "prev_page": {
+    "offset": "1790853868.267.1.865dc738d7f95960d3958627b4d7c210",
+    "path": "/api/2.5/tenders?limit=1000&opt_fields=procurementMethodType%2Cstatus%2CtenderPeriod&offset=1790853868.267.1.865dc738d7f95960d3958627b4d7c210",
+    "uri": "https://public-api.prozorro.gov.ua/api/2.5/tenders?limit=1000&opt_fields=procurementMethodType%2Cstatus%2CtenderPeriod&offset=1790853868.267.1.865dc738d7f95960d3958627b4d7c210"
+  }
+}
