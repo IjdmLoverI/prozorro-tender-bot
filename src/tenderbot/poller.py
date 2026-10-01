@@ -105,8 +105,8 @@ class Poller:
                 for af in filters:
                     if af.user_id in matched_users or not matches(tender, af.filter, now=now):
                         continue
-                    await db.add_match(session, af.user_id, af.filter_id, tender.id)
-                    matched_users.add(af.user_id)
+                    if await db.add_match(session, af.user_id, af.filter_id, tender.id):
+                        matched_users.add(af.user_id)
                 new_matches += len(matched_users)
         log.info("processed %d new tenders, %d matches", len(fetched), new_matches)
         if new_matches and self.on_match:

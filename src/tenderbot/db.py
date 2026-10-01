@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -249,12 +249,37 @@ async def save_tender(session: AsyncSession, tender: Tender, payload: dict[str, 
     )
 
 
-async def add_match(session: AsyncSession, user_id: int, filter_id: int, tender_id: str) -> None:
-    await session.execute(
+async def add_match(
+    session: AsyncSession,
+    user_id: int,
+    filter_id: int,
+    tender_id: str,
+    *,
+    sent: bool = False,
+) -> bool:
+    """Record a match; False if the user already had this tender."""
+    now = utcnow()
+    result = await session.execute(
         _insert_ignore(session, Match).values(
-            user_id=user_id, filter_id=filter_id, tender_id=tender_id, created_at=utcnow()
+            user_id=user_id,
+            filter_id=filter_id,
+            tender_id=tender_id,
+            created_at=now,
+            sent_at=now if sent else None,
         )
     )
+    return result.rowcount > 0
+
+
+async def open_tenders(session: AsyncSession, now: datetime, *, days: int = 14) -> list[Tender]:
+    """Stored tenders seen in the last `days` that still take offers at `now`."""
+    rows = await session.scalars(
+        select(TenderRow).where(
+            TenderRow.seen_at >= as_utc(now) - timedelta(days=days),
+            (TenderRow.end_date.is_(None)) | (TenderRow.end_date > as_utc(now)),
+        )
+    )
+    return [r.to_tender() for r in rows]
 
 
 @dataclass(frozen=True)
@@ -264,15 +289,20 @@ class PendingMatch:
     tender: Tender
 
 
-async def pending_matches(session: AsyncSession, *, mode: str) -> list[PendingMatch]:
+async def pending_matches(
+    session: AsyncSession, *, mode: str, user_id: int | None = None
+) -> list[PendingMatch]:
     """Unsent matches of active users in the given delivery mode, oldest first."""
-    rows = await session.execute(
+    query = (
         select(Match.id, Match.user_id, TenderRow)
         .join(TenderRow, Match.tender_id == TenderRow.id)
         .join(User, Match.user_id == User.chat_id)
         .where(Match.sent_at.is_(None), User.paused.is_(False), User.mode == mode)
         .order_by(Match.id)
     )
+    if user_id is not None:
+        query = query.where(Match.user_id == user_id)
+    rows = await session.execute(query)
     return [PendingMatch(mid, uid, row.to_tender()) for mid, uid, row in rows]
 
 
