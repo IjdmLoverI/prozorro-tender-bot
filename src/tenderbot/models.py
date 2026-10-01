@@ -65,6 +65,47 @@ class Tender:
         return [t for t in texts if t]
 
 
+def _slim_address(address: dict[str, Any] | None) -> dict[str, Any]:
+    address = address or {}
+    return {k: address[k] for k in ("region", "locality", "countryName") if k in address}
+
+
+def slim_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """Keep only what parse_tender reads. Drops contact persons, documents and bids.
+
+    This is what gets stored, so the database holds no personal data from the API.
+    """
+    entity = data.get("procuringEntity") or {}
+    return {
+        "id": data["id"],
+        "tenderID": data["tenderID"],
+        "title": data.get("title", ""),
+        "status": data["status"],
+        "procurementMethodType": data["procurementMethodType"],
+        "mainProcurementCategory": data.get("mainProcurementCategory"),
+        "dateModified": data["dateModified"],
+        "value": data.get("value"),
+        "tenderPeriod": data.get("tenderPeriod"),
+        "enquiryPeriod": data.get("enquiryPeriod"),
+        "procuringEntity": {
+            "name": entity.get("name", ""),
+            "address": _slim_address(entity.get("address")),
+        },
+        "items": [
+            {
+                "description": i.get("description", ""),
+                "classification": i.get("classification"),
+                "deliveryAddress": _slim_address(i.get("deliveryAddress")),
+            }
+            for i in data.get("items") or []
+        ],
+        "lots": [
+            {"title": lot.get("title", ""), "value": lot.get("value")}
+            for lot in data.get("lots") or []
+        ],
+    }
+
+
 def parse_datetime(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
