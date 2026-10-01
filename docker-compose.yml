@@ -1,0 +1,11 @@
+services:
+  bot:
+    build: .
+    image: prozorro-tender-bot
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - tenderbot-data:/app/data
+
+volumes:
+  tenderbot-data:
