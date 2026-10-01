@@ -97,7 +97,7 @@ async def test_digest_is_sent_once_a_day(sessions):
     assert await n.send_digests() == 2
     assert await n.send_digests() == 0
     [msg] = tg.sent("SendMessage")
-    assert "нових тендерів — 2" in msg.text
+    assert "Дайджест Prozorro:</b> 2" in msg.text
     assert tg.sent("SendDocument") == []
 
 

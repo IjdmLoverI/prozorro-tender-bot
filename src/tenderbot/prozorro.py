@@ -29,7 +29,14 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class ProzorroError(RuntimeError):
-    """The API answered with an error that retrying did not fix."""
+    """The API failed in a way retrying did not fix.
+
+    `retryable` is False only when trying again later cannot help, e.g. a 404 for a tender.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass(frozen=True)
@@ -52,15 +59,18 @@ def _offset(link: dict[str, Any] | None) -> str | None:
 
 
 def parse_feed(payload: dict[str, Any]) -> FeedPage:
-    items = [
-        FeedItem(
-            id=row["id"],
-            date_modified=datetime.fromisoformat(row["dateModified"]),
-            status=row.get("status"),
-            method_type=row.get("procurementMethodType"),
-        )
-        for row in payload.get("data", [])
-    ]
+    try:
+        items = [
+            FeedItem(
+                id=row["id"],
+                date_modified=datetime.fromisoformat(row["dateModified"]),
+                status=row.get("status"),
+                method_type=row.get("procurementMethodType"),
+            )
+            for row in payload.get("data", [])
+        ]
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ProzorroError(f"malformed feed page: {exc!r}") from exc
     return FeedPage(items, _offset(payload.get("next_page")), _offset(payload.get("prev_page")))
 
 
@@ -99,15 +109,19 @@ class ProzorroClient:
             delay = self._backoff * 2**attempt
             try:
                 response = await self._http.get(path, params=params)
-            except httpx.TransportError as exc:
+                if response.status_code < 400:
+                    # A maintenance page can come with 200 and HTML: treat it as a failure.
+                    return response.json()
+            except (httpx.RequestError, ValueError) as exc:
                 if attempt == self._retries:
                     raise ProzorroError(f"GET {path}: {exc!r}") from exc
                 log.warning("GET %s failed (%r), retry in %.1fs", path, exc, delay)
             else:
-                if response.status_code < 400:
-                    return response.json()
-                if response.status_code not in RETRY_STATUSES or attempt == self._retries:
-                    raise ProzorroError(f"GET {path}: HTTP {response.status_code}")
+                retryable = response.status_code in RETRY_STATUSES
+                if not retryable or attempt == self._retries:
+                    raise ProzorroError(
+                        f"GET {path}: HTTP {response.status_code}", retryable=retryable
+                    )
                 retry_after = response.headers.get("Retry-After", "")
                 if retry_after.isdigit():
                     delay = max(delay, float(retry_after))
@@ -126,7 +140,11 @@ class ProzorroClient:
         return parse_feed(await self._get("/tenders", params))
 
     async def tender(self, tender_id: str) -> dict[str, Any]:
-        return (await self._get(f"/tenders/{tender_id}"))["data"]
+        payload = await self._get(f"/tenders/{tender_id}")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, dict):
+            raise ProzorroError(f"tender {tender_id}: no data in the answer")
+        return data
 
     async def backfill(self, since: datetime, *, limit: int = 1000) -> tuple[list[FeedItem], str]:
         """Changes made since `since`, oldest first, and the offset for polling forward."""
@@ -138,7 +156,10 @@ class ProzorroClient:
         while True:
             fresh = [i for i in page.items if i.date_modified >= since]
             collected.extend(fresh)
-            if len(fresh) < len(page.items) or not page.items or page.next_offset is None:
+            # The feed is ordered by the server's own clock, and dateModified can be a little
+            # out of order, so a single older row does not end the walk; a page with no
+            # fresh rows does.
+            if not fresh or page.next_offset is None:
                 break
             page = await self.feed(page.next_offset, descending=True, limit=limit)
         collected.reverse()

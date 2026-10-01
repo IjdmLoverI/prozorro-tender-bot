@@ -41,7 +41,7 @@ def test_card_escapes_html(pumps):
 
 def test_digest_lists_and_cuts(pumps, printers):
     short = texts.digest_text([pumps, printers], KYIV)
-    assert "нових тендерів — 2" in short
+    assert "Дайджест Prozorro:</b> 2" in short
     assert f'href="{pumps.url}"' in short
     assert "і ще" not in short
 

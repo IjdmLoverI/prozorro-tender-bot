@@ -49,12 +49,32 @@ async def main(settings: Settings | None = None) -> None:
     dispatcher["notifier"] = notifier
 
     stop = asyncio.Event()
+    crashed: list[str] = []
+    pending: set[asyncio.Future] = set()  # keeps the stop request alive until it runs
+
+    async def stop_polling() -> None:
+        with contextlib.suppress(RuntimeError):  # polling may not have started yet
+            await dispatcher.stop_polling()
+
+    def watch(task: asyncio.Task) -> None:
+        # The loops catch their own errors; if one still ends, a half-working bot that
+        # answers but never polls is worse than a restart, so bring the process down.
+        if stop.is_set() or task.cancelled():
+            return
+        log.critical("%s stopped unexpectedly: %r", task.get_name(), task.exception())
+        crashed.append(task.get_name())
+        request = asyncio.ensure_future(stop_polling())
+        pending.add(request)
+        request.add_done_callback(pending.discard)
+
     async with ProzorroClient(settings.api_url) as client:
         poller = Poller(client, sessions, settings, on_match=notifier.nudge)
         tasks = [
             asyncio.create_task(poller.run(stop), name="poller"),
             asyncio.create_task(notifier.run(stop), name="notifier"),
         ]
+        for task in tasks:
+            task.add_done_callback(watch)
         try:
             await bot.set_my_commands(COMMANDS)
             log.info("bot started")
@@ -65,6 +85,8 @@ async def main(settings: Settings | None = None) -> None:
             await asyncio.gather(*tasks, return_exceptions=True)
             await bot.session.close()
             await engine.dispose()
+    if crashed:
+        raise SystemExit(f"background task failed: {', '.join(crashed)}")
 
 
 def run() -> None:

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
@@ -12,9 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderbot import db, texts
 from tenderbot.bot import keyboards as kb
+from tenderbot.bot.common import edit_or_send
 from tenderbot.config import Settings
 from tenderbot.export import build_xlsx
 from tenderbot.notifier import Notifier
+
+log = logging.getLogger(__name__)
 
 
 async def show_menu(message: Message, sessions: async_sessionmaker[AsyncSession], text: str):
@@ -26,6 +30,7 @@ async def show_menu(message: Message, sessions: async_sessionmaker[AsyncSession]
 
 async def start(message: Message, state: FSMContext, sessions: async_sessionmaker[AsyncSession]):
     await state.clear()
+    log.info("/start from chat %s", message.chat.id)  # handy for setting ADMIN_CHAT_ID
     await show_menu(message, sessions, texts.START)
 
 
@@ -50,12 +55,15 @@ async def my_filters(
 
 
 async def delete_filter(
-    query: CallbackQuery, callback_data: kb.FilterCb, sessions: async_sessionmaker[AsyncSession]
+    query: CallbackQuery,
+    callback_data: kb.FilterCb,
+    bot: Bot,
+    sessions: async_sessionmaker[AsyncSession],
 ):
+    await query.answer()
     async with sessions.begin() as session:
         await db.delete_filter(session, query.from_user.id, callback_data.id)
-    await query.message.edit_text(texts.FILTER_DELETED)
-    await query.answer()
+    await edit_or_send(query, bot, texts.FILTER_DELETED)
 
 
 async def mode(message: Message, state: FSMContext, sessions: async_sessionmaker[AsyncSession]):
@@ -67,19 +75,25 @@ async def mode(message: Message, state: FSMContext, sessions: async_sessionmaker
 
 
 async def set_mode(
-    query: CallbackQuery, callback_data: kb.ModeCb, sessions: async_sessionmaker[AsyncSession]
+    query: CallbackQuery,
+    callback_data: kb.ModeCb,
+    bot: Bot,
+    sessions: async_sessionmaker[AsyncSession],
+    notifier: Notifier,
 ):
+    await query.answer()
     if callback_data.mode == db.DIGEST and callback_data.hour < 0:
-        await query.message.edit_text(texts.ASK_HOUR, reply_markup=kb.hours())
-        await query.answer()
+        await edit_or_send(query, bot, texts.ASK_HOUR, reply_markup=kb.hours())
         return
-    hour = callback_data.hour if callback_data.hour >= 0 else None
+    if callback_data.mode not in (db.INSTANT, db.DIGEST):
+        return
+    hour = callback_data.hour if 0 <= callback_data.hour <= 23 else None
     async with sessions.begin() as session:
         await db.set_mode(session, query.from_user.id, callback_data.mode, hour)
         user = await db.get_user(session, query.from_user.id)
         label = texts.mode_label(user.mode, user.digest_hour)
-    await query.message.edit_text(texts.MODE_SET.format(mode=label))
-    await query.answer()
+    await edit_or_send(query, bot, texts.MODE_SET.format(mode=label))
+    notifier.nudge()  # a digest backlog becomes one summary in instant mode
 
 
 async def export(

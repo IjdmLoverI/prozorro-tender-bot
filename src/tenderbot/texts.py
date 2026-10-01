@@ -87,6 +87,10 @@ NO_MATCHES_FOR_EXPORT = "За останні 7 днів збігів ще нем
 EXPORT_CAPTION = "Збіги за 7 днів: {count}."
 DIGEST_EMPTY = "Нових тендерів за вашими фільтрами поки немає."
 NOT_ADMIN = "Ця команда лише для власника бота."
+STALE_BUTTON = f"Ця кнопка вже неактивна. Почніть знову з «{NEW_FILTER}» або /start."
+SEND_TEXT = "Надішліть, будь ласка, текстом."
+USE_BUTTONS = "Скористайтеся кнопками під повідомленням вище."
+PRIVATE_ONLY = "Я працюю лише в особистому чаті — напишіть мені напряму."
 
 
 def money(amount: float | None, currency: str | None, vat: bool | None = None) -> str:
@@ -108,32 +112,50 @@ def _regions_text(tender: Tender) -> str:
     return region or ", ".join(sorted(tender.regions)) or "—"
 
 
+def _short(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _html(raw: str, limit: int) -> str:
+    """Escape for Telegram HTML, then cut to `limit` characters without splitting an entity.
+
+    Escaping can grow text fivefold ("&" -> "&amp;"), so the limit applies afterwards.
+    """
+    text = escape(raw)
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    amp = cut.rfind("&")
+    if amp != -1 and ";" not in cut[amp:]:
+        cut = cut[:amp]
+    return cut.rstrip() + "…"
+
+
 def tender_card(tender: Tender, zone: ZoneInfo) -> str:
+    """At most about 2 000 characters whatever the API sends: Telegram's limit is 4 096."""
     lines = [
-        f"<b>{escape(tender.title)}</b>",
+        f"<b>{_html(tender.title, 1200)}</b>",
         "",
-        f"🏛 {escape(tender.buyer)}",
-        f"📍 {escape(_regions_text(tender))}",
+        f"🏛 {_html(tender.buyer, 400)}",
+        f"📍 {_html(_regions_text(tender), 100)}",
         f"💰 {money(tender.amount, tender.currency, tender.vat_included)}",
         f"⏳ пропозиції до {local_time(tender.end_date, zone)}",
     ]
     cpv = tender.main_cpv
     if cpv:
-        lines.append(f"🏷 {escape(cpv.cpv_id or '')} {escape(cpv.cpv_description or '')}".rstrip())
-    lines.append(f"🆔 <code>{escape(tender.tender_id)}</code>")
+        code = _html(cpv.cpv_id or "", 20)
+        lines.append(f"🏷 {code} {_html(cpv.cpv_description or '', 200)}".rstrip())
+    lines.append(f"🆔 <code>{_html(tender.tender_id, 40)}</code>")
     return "\n".join(lines)
 
 
-def _short(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
-
-
-def digest_text(tenders: list[Tender], zone: ZoneInfo) -> str:
+def digest_text(tenders: list[Tender], zone: ZoneInfo, *, digest: bool = True) -> str:
     shown = tenders[:DIGEST_LIMIT]
-    lines = [f"<b>Дайджест Prozorro:</b> нових тендерів — {len(tenders)}", ""]
+    head = "Дайджест Prozorro:" if digest else "Нові тендери за вашими фільтрами:"
+    lines = [f"<b>{head}</b> {len(tenders)}", ""]
     for n, t in enumerate(shown, 1):
         lines.append(
-            f'{n}. <a href="{t.url}">{escape(_short(t.title, 90))}</a>\n'
+            f'{n}. <a href="{escape(t.url)}">{_html(t.title, 150)}</a>\n'
             f"    {money(t.amount, t.currency)} · до {local_time(t.end_date, zone)}"
         )
     rest = len(tenders) - len(shown)
@@ -143,13 +165,14 @@ def digest_text(tenders: list[Tender], zone: ZoneInfo) -> str:
 
 
 def filter_summary(f: Filter) -> str:
+    """Bounded to well under a Telegram message even for long keyword lists."""
     parts = []
     if f.keywords:
-        parts.append("🔎 " + escape(", ".join(f.keywords)))
+        parts.append("🔎 " + _html(", ".join(f.keywords), 1200))
     if f.cpv_prefixes:
-        parts.append("🏷 ДК021: " + ", ".join(f.cpv_prefixes))
+        parts.append("🏷 ДК021: " + _html(", ".join(f.cpv_prefixes), 400))
     if f.minus_words:
-        parts.append("🚫 " + escape(", ".join(f.minus_words)))
+        parts.append("🚫 " + _html(", ".join(f.minus_words), 1200))
     parts.append("📍 " + (", ".join(short_name(r) for r in f.regions) or "уся Україна"))
     if f.min_amount is not None or f.max_amount is not None:
         low = money(f.min_amount, "UAH") if f.min_amount is not None else "0"

@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -19,6 +20,16 @@ from tenderbot.prozorro import FeedItem, ProzorroClient, ProzorroError
 log = logging.getLogger(__name__)
 
 PAGE_LIMIT = 1000
+# A tender whose details keep failing with retryable errors holds the feed position back
+# this many times, then it is given up so one broken record cannot stall everything.
+MAX_TENDER_ATTEMPTS = 5
+BACKFILL_ATTEMPTS = 3
+
+
+@dataclass(frozen=True)
+class Outcome:
+    matches: int = 0
+    retry: bool = False  # some tender failed for now: read the same page again later
 
 
 class Poller:
@@ -36,6 +47,7 @@ class Poller:
         self.settings = settings
         self.clock = clock
         self.on_match = on_match  # nudges the notifier so it does not wait for its next tick
+        self._failures: dict[str, int] = {}
 
     def wanted(self, item: FeedItem) -> bool:
         return (
@@ -52,46 +64,68 @@ class Poller:
         since = self.clock() - timedelta(hours=self.settings.backfill_hours)
         items, offset = await self.client.backfill(since, limit=PAGE_LIMIT)
         log.info("backfill: %d changes since %s", len(items), since.isoformat())
-        await self.process(items)
+        # Backfilled rows sit before the forward offset, so failures are retried right here.
+        for _ in range(BACKFILL_ATTEMPTS):
+            if not (await self.process(items)).retry:
+                break
         async with self.sessions.begin() as session:
             await db.set_offset(session, offset)
         return offset
 
     async def step(self, offset: str) -> tuple[str, int]:
-        """Read one forward page. Returns the next offset and how many changes it held."""
+        """Read one forward page. Returns the offset to read next and how many changes came."""
         page = await self.client.feed(offset, limit=PAGE_LIMIT)
         if not page.items:
             return offset, 0
-        await self.process(page.items)
+        outcome = await self.process(page.items)
+        if outcome.retry:
+            # Stay on this page; known tenders are skipped when it is read again.
+            return offset, 0
         next_offset = page.next_offset or offset
         async with self.sessions.begin() as session:
             await db.set_offset(session, next_offset)
         return next_offset, len(page.items)
 
-    async def process(self, items: list[FeedItem]) -> int:
-        """Fetch, store and match the open tenders among `items`. Returns new match count."""
+    async def _fetch(self, tender_id: str, gate: asyncio.Semaphore) -> tuple[Tender, dict] | bool:
+        """The parsed tender, True to retry it later, or False to give it up."""
+        async with gate:
+            try:
+                data = await self.client.tender(tender_id)
+            except ProzorroError as exc:
+                if not exc.retryable:
+                    log.warning("tender %s skipped: %s", tender_id, exc)
+                    return False
+                attempts = self._failures[tender_id] = self._failures.get(tender_id, 0) + 1
+                if attempts >= MAX_TENDER_ATTEMPTS:
+                    log.error("tender %s given up after %d attempts: %s", tender_id, attempts, exc)
+                    self._failures.pop(tender_id, None)
+                    return False
+                log.warning("tender %s failed (attempt %d): %s", tender_id, attempts, exc)
+                return True
+        self._failures.pop(tender_id, None)
+        try:
+            payload = slim_payload(data)
+            return parse_tender(payload), payload
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            log.warning("tender %s has an unexpected shape, skipped: %r", tender_id, exc)
+            return False
+
+    async def process(self, items: list[FeedItem]) -> Outcome:
+        """Fetch, store and match the open tenders among `items`."""
         ids = list(dict.fromkeys(i.id for i in items if self.wanted(i)))
         if not ids:
-            return 0
+            return Outcome()
         async with self.sessions() as session:
             known = await db.known_tender_ids(session, ids)
         fresh = [i for i in ids if i not in known]
         if not fresh:
-            return 0
+            return Outcome()
 
         gate = asyncio.Semaphore(self.settings.detail_concurrency)
+        results = await asyncio.gather(*(self._fetch(i, gate) for i in fresh))
+        fetched = [r for r in results if isinstance(r, tuple)]
+        retry = any(r is True for r in results)
 
-        async def fetch(tender_id: str) -> tuple[Tender, dict] | None:
-            async with gate:
-                try:
-                    data = await self.client.tender(tender_id)
-                except ProzorroError as exc:
-                    log.warning("tender %s skipped: %s", tender_id, exc)
-                    return None
-            payload = slim_payload(data)
-            return parse_tender(payload), payload
-
-        fetched = [r for r in await asyncio.gather(*(fetch(i) for i in fresh)) if r]
         now = self.clock()
         new_matches = 0
         async with self.sessions.begin() as session:
@@ -108,21 +142,28 @@ class Poller:
                     if await db.add_match(session, af.user_id, af.filter_id, tender.id):
                         matched_users.add(af.user_id)
                 new_matches += len(matched_users)
-        log.info("processed %d new tenders, %d matches", len(fetched), new_matches)
+        log.info(
+            "processed %d new tenders, %d matches%s",
+            len(fetched),
+            new_matches,
+            ", some to retry" if retry else "",
+        )
         if new_matches and self.on_match:
             self.on_match()
-        return new_matches
+        return Outcome(new_matches, retry)
 
     async def run(self, stop: asyncio.Event) -> None:
         offset: str | None = None
         while not stop.is_set():
+            count = 0
             try:
                 if offset is None:
                     offset = await self.ensure_offset()
                 offset, count = await self.step(offset)
             except ProzorroError as exc:
                 log.warning("feed error: %s", exc)
-                count = 0
+            except Exception:  # a bad page or a locked database must not end polling
+                log.exception("poller pass failed")
             if count < PAGE_LIMIT:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=self.settings.poll_interval)

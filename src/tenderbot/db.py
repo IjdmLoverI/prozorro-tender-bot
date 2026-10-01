@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     delete,
+    event,
     func,
     select,
     update,
@@ -132,11 +133,22 @@ class FeedState(Base):
 # Engine and schema.
 
 
+def _sqlite_foreign_keys(dbapi_connection: Any, _record: Any) -> None:
+    # SQLite ignores ON DELETE CASCADE / SET NULL unless asked on every connection.
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
 def make_engine(url: str) -> AsyncEngine:
     parsed = make_url(url)
-    if parsed.get_backend_name() == "sqlite" and parsed.database not in (None, "", ":memory:"):
+    sqlite = parsed.get_backend_name() == "sqlite"
+    if sqlite and parsed.database not in (None, "", ":memory:"):
         Path(parsed.database).parent.mkdir(parents=True, exist_ok=True)
-    return create_async_engine(url)
+    engine = create_async_engine(url)
+    if sqlite:
+        event.listen(engine.sync_engine, "connect", _sqlite_foreign_keys)
+    return engine
 
 
 async def init_db(engine: AsyncEngine) -> None:
@@ -207,10 +219,17 @@ async def list_filters(session: AsyncSession, chat_id: int) -> Sequence[FilterRo
 
 
 async def delete_filter(session: AsyncSession, chat_id: int, filter_id: int) -> bool:
-    result = await session.execute(
-        delete(FilterRow).where(FilterRow.id == filter_id, FilterRow.user_id == chat_id)
+    """Delete a user's filter and whatever it matched that was not delivered yet."""
+    owned = await session.scalar(
+        select(FilterRow.id).where(FilterRow.id == filter_id, FilterRow.user_id == chat_id)
     )
-    return result.rowcount > 0
+    if owned is None:
+        return False
+    await session.execute(
+        delete(Match).where(Match.filter_id == filter_id, Match.sent_at.is_(None))
+    )
+    await session.execute(delete(FilterRow).where(FilterRow.id == filter_id))
+    return True
 
 
 @dataclass(frozen=True)

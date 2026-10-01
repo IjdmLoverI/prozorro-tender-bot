@@ -101,8 +101,8 @@ async def test_known_tenders_are_not_fetched_again(sessions):
     await add_filters(sessions)
     client = FakeClient()
     poller = make_poller(client, sessions)
-    assert await poller.process([item(PUMPS)]) == 1
-    assert await poller.process([item(PUMPS)]) == 0  # a restart reading the same page
+    assert (await poller.process([item(PUMPS)])).matches == 1
+    assert (await poller.process([item(PUMPS)])).matches == 0  # a restart, same page
     assert client.fetched == [PUMPS]
 
 
@@ -116,7 +116,8 @@ async def test_a_failing_tender_does_not_block_the_rest(sessions):
     client = FakeClient()
     client.failing = {PUMPS}
     poller = make_poller(client, sessions)
-    assert await poller.process([item(PUMPS), item(PRINTERS, method="priceQuotation")]) == 1
+    outcome = await poller.process([item(PUMPS), item(PRINTERS, method="priceQuotation")])
+    assert outcome.matches == 1
 
 
 async def test_tender_past_its_deadline_is_not_matched(sessions):
@@ -127,7 +128,7 @@ async def test_tender_past_its_deadline_is_not_matched(sessions):
         Settings(_env_file=None),
         clock=lambda: NOW + timedelta(days=60),
     )
-    assert await late.process([item(PUMPS)]) == 0
+    assert (await late.process([item(PUMPS)])).matches == 0
 
 
 async def test_on_match_is_called(sessions):

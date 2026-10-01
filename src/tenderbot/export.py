@@ -7,6 +7,7 @@ from io import BytesIO
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -34,6 +35,11 @@ def _naive(value: datetime | None, zone: ZoneInfo) -> datetime | None:
     return value.astimezone(zone).replace(tzinfo=None) if value else None
 
 
+def _clean(value: str | None) -> str:
+    # Control characters in API text would make openpyxl refuse the whole workbook.
+    return ILLEGAL_CHARACTERS_RE.sub("", value or "")
+
+
 def build_xlsx(rows: list[tuple[datetime, Tender]], zone: ZoneInfo) -> bytes:
     wb = Workbook()
     ws = wb.active
@@ -51,16 +57,16 @@ def build_xlsx(rows: list[tuple[datetime, Tender]], zone: ZoneInfo) -> bytes:
         ws.append(
             [
                 _naive(found_at, zone),
-                t.tender_id,
-                t.title,
-                t.buyer,
-                canonical_region(t.buyer_region) or t.buyer_region or "",
+                _clean(t.tender_id),
+                _clean(t.title),
+                _clean(t.buyer),
+                _clean(canonical_region(t.buyer_region) or t.buyer_region),
                 t.amount,
-                t.currency or "",
+                _clean(t.currency),
                 vat,
                 _naive(t.end_date, zone),
-                cpv.cpv_id if cpv else "",
-                cpv.cpv_description if cpv else "",
+                _clean(cpv.cpv_id if cpv else ""),
+                _clean(cpv.cpv_description if cpv else ""),
                 "Prozorro",
             ]
         )
