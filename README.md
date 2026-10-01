@@ -9,6 +9,11 @@ system, and sends you new tenders that match your filters while they still accep
 > підходять під ваші фільтри: ключові слова, коди ДК021, області, бюджет. Тендери приходять
 > одразу або раз на день дайджестом; усі збіги за тиждень можна забрати в Excel.
 
+<p align="center">
+  <img src="docs/screenshot-chat.png" width="460"
+       alt="The bot in Telegram: a saved filter, the Excel export and a new tender card">
+</p>
+
 ## Features
 
 - **Filters** built in a five-step dialogue:
