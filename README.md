@@ -4,6 +4,7 @@
 
 A Telegram bot that watches [ProZorro](https://prozorro.gov.ua), Ukraine's public procurement
 system, and sends you new tenders that match your filters while they still accept offers.
+It is a personal portfolio project by Kyrylo Buchynskyi, not a client product.
 
 > 🇺🇦 **Коротко українською.** Бот стежить за новими тендерами на Prozorro і надсилає ті, що
 > підходять під ваші фільтри: ключові слова, коди ДК021, області, бюджет. Тендери приходять
@@ -11,8 +12,20 @@ system, and sends you new tenders that match your filters while they still accep
 
 <p align="center">
   <img src="docs/screenshot-chat.png" width="460"
-       alt="The bot in Telegram: a saved filter, the Excel export and a new tender card">
+       alt="The real bot in Telegram: a saved filter, the Excel export and a new tender card">
 </p>
+
+## Try it without a token
+
+```bash
+docker compose up
+```
+
+Then open <http://127.0.0.1:8080>. There is no login and no key. The page replays a short chat:
+a new user builds a filter, gets the Excel file, then a new tender arrives and is sent as a
+card. It runs the real dialogue, matcher, poller and notifier against four tenders recorded
+from the live ProZorro API on 1 October 2026. Only Telegram and the live API are replaced.
+To see the same chat in a terminal: `docker compose run --rm demo python -m tenderbot demo`.
 
 ## Features
 
@@ -55,26 +68,18 @@ ProZorro public API ──► poller ──► SQLite ──► notifier ──�
 - The notifier stays under Telegram's limits: about 25 messages a second overall and one a
   second per chat. It honours `retry_after`.
 
-## Quick start
+## Run it
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. `cp .env.example .env` and set `BOT_TOKEN`.
-3. Run it, with Docker:
+Run the real bot with a token from [@BotFather](https://t.me/BotFather):
 
-   ```bash
-   docker compose up -d --build
-   docker compose logs -f
-   ```
+```bash
+cp .env.example .env              # set BOT_TOKEN
+docker compose up -d --build bot
+docker compose logs -f bot
+```
 
-   or locally with Python 3.12+:
-
-   ```bash
-   python -m venv .venv
-   .venv/bin/pip install -e .   # Windows: .venv\Scripts\pip install -e .
-   .venv/bin/python -m tenderbot
-   ```
-
-4. Open the bot in Telegram, press **/start** and then **➕ Новий фільтр**.
+Open the bot in Telegram, press **/start** and then **➕ Новий фільтр**. Without Docker, use
+Python 3.12+: `pip install -e . && python -m tenderbot`.
 
 ## Configuration
 
@@ -89,17 +94,21 @@ ProZorro public API ──► poller ──► SQLite ──► notifier ──�
 
 ## Development
 
+Tests and lint run in Docker, so nothing is installed on your machine (140 tests):
+
 ```bash
-pip install -e ".[dev]"
-ruff check . && ruff format --check .
-pytest -q
+docker build --target dev -t tenderbot-dev .
+docker run --rm tenderbot-dev sh -c "pytest -q && ruff check . && ruff format --check ."
 ```
+
+Or with Python 3.12+: `pip install -e ".[dev]"`, then the same three commands.
 
 What the tests cover:
 - the API client against a mocked transport: paging, backfill, retries, `Retry-After`;
 - the matcher on real tenders recorded from the live API (`scripts/record_fixtures.py`);
 - storage on a temporary SQLite file;
 - the poller with a fake client;
+- the no-token demo and its page (`src/tenderbot/demo/`);
 - delivery and the whole Telegram dialogue, through a recording Bot session that never
   talks to Telegram.
 
@@ -113,6 +122,7 @@ src/tenderbot/
   texts.py      every message, card and summary (Ukrainian)
   export.py     Excel workbook
   bot/          aiogram handlers: menu, filter wizard, keyboards
+  demo/         no-token demo: recorded tenders, recording Bot session, HTML page
 ```
 
 ## Data
