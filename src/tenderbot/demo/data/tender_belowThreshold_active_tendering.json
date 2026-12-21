@@ -1,0 +1,53 @@
+{
+  "id": "9d5a3799f784459fb1de62b6ecf76560",
+  "tenderID": "UA-2026-09-27-000133-a",
+  "title": "Стенд розвал-сходження (3D, 2-х камерний, ПО WinAling)",
+  "status": "active.tendering",
+  "procurementMethodType": "belowThreshold",
+  "mainProcurementCategory": "goods",
+  "dateModified": "2026-10-01T14:24:16.398809+03:00",
+  "value": {
+    "currency": "UAH",
+    "valueAddedTaxIncluded": true,
+    "amount": 723800.0
+  },
+  "tenderPeriod": {
+    "startDate": "2026-10-01T00:00:00+03:00",
+    "endDate": "2026-10-07T00:00:00+03:00"
+  },
+  "enquiryPeriod": {
+    "startDate": "2026-09-27T10:09:36.868870+03:00",
+    "endDate": "2026-10-01T00:00:00+03:00",
+    "clarificationsUntil": "2026-10-02T00:00:00+03:00"
+  },
+  "procuringEntity": {
+    "name": "Військова частина А4647",
+    "address": {
+      "countryName": "Україна"
+    }
+  },
+  "items": [
+    {
+      "description": "Стенд розвал-сходження (3D, 2-х камерний, ПО WinAling)",
+      "classification": {
+        "description": "Випробувальні та вимірювальні пристрої і апарати",
+        "scheme": "ДК021",
+        "id": "38540000-2"
+      },
+      "deliveryAddress": {
+        "region": "Житомирська область",
+        "countryName": "Україна"
+      }
+    }
+  ],
+  "lots": [
+    {
+      "title": "Стенд розвал-сходження (3D, 2-х камерний, ПО WinAling)",
+      "value": {
+        "currency": "UAH",
+        "valueAddedTaxIncluded": true,
+        "amount": 723800.0
+      }
+    }
+  ]
+}

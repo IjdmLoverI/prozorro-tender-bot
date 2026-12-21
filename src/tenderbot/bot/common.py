@@ -6,11 +6,17 @@ and an edit can fail ("message is not modified"). Neither may break the dialogue
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import suppress
+from datetime import datetime
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+
+# Handlers that look at the time take `clock` from the dispatcher; the demo sets it to the
+# day its recorded tenders were taken, when their deadlines were still ahead.
+Clock = Callable[[], datetime]
 
 
 async def edit_or_send(
