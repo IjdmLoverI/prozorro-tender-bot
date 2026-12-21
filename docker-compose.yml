@@ -1,11 +1,40 @@
+# `docker compose up` plays the no-token demo: open http://127.0.0.1:8080
+# `docker compose up -d bot` runs the real bot (needs BOT_TOKEN in .env)
 services:
-  bot:
+  demo:
     build: .
-    image: prozorro-tender-bot
-    env_file: .env
+    image: ${TENDERBOT_IMAGE:-prozorro-tender-bot}
+    init: true
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-m", "tenderbot", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+  bot:
+    profiles: ["bot"]
+    build: .
+    image: ${TENDERBOT_IMAGE:-prozorro-tender-bot}
+    init: true
+    command: ["python", "-m", "tenderbot"]
+    env_file:
+      - path: .env
+        required: false
     restart: unless-stopped
     volumes:
       - tenderbot-data:/app/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   tenderbot-data:
