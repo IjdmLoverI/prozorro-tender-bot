@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from html import escape
 
 from aiogram import Bot, F, Router
@@ -14,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderbot import db, texts
 from tenderbot.bot import keyboards as kb
-from tenderbot.bot.common import edit_or_send, set_markup
+from tenderbot.bot.common import Clock, edit_or_send, set_markup
 from tenderbot.matcher import Filter, matches, parse_budget, parse_cpv, parse_list
 from tenderbot.notifier import Notifier
 from tenderbot.regions import REGIONS
@@ -183,11 +182,12 @@ async def save(
     bot: Bot,
     sessions: async_sessionmaker[AsyncSession],
     notifier: Notifier,
+    clock: Clock = db.utcnow,
 ):
     await query.answer()
     f = draft_filter(await state.get_data())
     chat_id = query.from_user.id
-    now = datetime.now(UTC)
+    now = clock()
     async with sessions.begin() as session:
         filter_id = await db.add_filter(session, chat_id, f)
         # Tenders already known and still open: record them without a flood of cards.

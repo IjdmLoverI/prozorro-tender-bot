@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import FIXTURES, load
+from conftest import RECORDED, load
 from tenderbot import db
 from tenderbot.config import Settings
 from tenderbot.matcher import Filter
@@ -11,7 +11,7 @@ from tenderbot.poller import Poller
 from tenderbot.prozorro import FeedItem, FeedPage, ProzorroError
 
 NOW = datetime.fromisoformat("2026-10-01T15:00:00+03:00")
-TENDERS = {load(p.name)["id"]: load(p.name) for p in FIXTURES.glob("tender_*.json")}
+TENDERS = {load(p.name)["id"]: load(p.name) for p in RECORDED.glob("tender_*.json")}
 PUMPS = load("tender_aboveThreshold_active_tendering.json")["id"]
 PRINTERS = load("tender_priceQuotation_active_tendering.json")["id"]
 

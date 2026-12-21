@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from conftest import FIXTURES, load
+from conftest import RECORDED, load
 from tenderbot.models import parse_tender
 from tenderbot.regions import KYIV_CITY
 
@@ -26,7 +26,7 @@ def test_regions_merge_buyer_and_delivery(printers):
 
 
 def test_every_recorded_fixture_parses():
-    for path in FIXTURES.glob("tender_*.json"):
+    for path in RECORDED.glob("tender_*.json"):
         tender = parse_tender(load(path.name))
         assert tender.title
         assert tender.status.startswith("active.")

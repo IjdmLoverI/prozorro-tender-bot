@@ -1,41 +1,53 @@
 """The dialogue end to end: updates in, recorded Bot API calls out."""
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from aiogram import Dispatcher
-from aiogram.fsm.storage.memory import MemoryStorage
 
 from conftest import load
 from telegram_fake import callback_update, make_bot, message_update
 from tenderbot import db, texts
-from tenderbot.bot import build_router
 from tenderbot.bot import keyboards as kb
 from tenderbot.config import Settings
+from tenderbot.main import build_dispatcher
 from tenderbot.matcher import Filter
 from tenderbot.models import parse_tender
 from tenderbot.notifier import Notifier
 from tenderbot.regions import REGIONS
 
+# The recorded tenders were open on this day; their deadlines are later in October 2026.
+NOW = datetime.fromisoformat("2026-10-01T15:00:00+03:00")
 
-@pytest.fixture
-async def env(tmp_path):
+
+@asynccontextmanager
+async def running(tmp_path, clock):
     engine = db.make_engine(f"sqlite+aiosqlite:///{tmp_path / 't.db'}")
     await db.init_db(engine)
     sessions = db.make_sessionmaker(engine)
     bot, tg = make_bot()
     settings = Settings(_env_file=None, admin_chat_id=1)
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(build_router())
-    dp["sessions"] = sessions
-    dp["settings"] = settings
-    dp["notifier"] = Notifier(bot, sessions, settings)
+    dp = build_dispatcher(sessions, settings, Notifier(bot, sessions, settings), clock)
 
     async def send(update):
         await dp.feed_update(bot, update)
 
-    yield send, tg, sessions
-    await engine.dispose()
+    try:
+        yield send, tg, sessions
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def env(tmp_path):
+    async with running(tmp_path, lambda: NOW) as parts:
+        yield parts
+
+
+@pytest.fixture
+async def env_after_deadline(tmp_path):
+    async with running(tmp_path, lambda: NOW + timedelta(days=30)) as parts:
+        yield parts
 
 
 def texts_sent(tg) -> list[str]:
@@ -88,6 +100,33 @@ async def test_wizard_creates_a_filter_and_counts_backlog(env):
         # Backlog is recorded as already delivered: no burst of cards.
         assert await db.pending_matches(s, mode=db.INSTANT) == []
         assert await db.count_matches(s, 1) == 1
+
+
+async def save_pumps_filter(send, sessions):
+    payload = load("tender_aboveThreshold_active_tendering.json")
+    async with sessions.begin() as s:
+        await db.save_tender(s, parse_tender(payload), payload)
+    await send(message_update(texts.NEW_FILTER))
+    await send(message_update("насос"))
+    await send(callback_update(kb.WizardCb(action="skip").pack()))  # minus-words
+    await send(callback_update(kb.WizardCb(action="skip").pack()))  # codes
+    await send(callback_update(kb.RegionCb(action="all").pack()))
+    await send(callback_update(kb.WizardCb(action="skip").pack()))  # budget
+    await send(callback_update(kb.WizardCb(action="save").pack()))
+
+
+async def test_backlog_counts_tenders_open_on_the_bots_clock(env):
+    # The tender takes offers until 19 Oct 2026; on 1 Oct the new filter finds it.
+    send, tg, _ = env
+    await save_pumps_filter(send, env[2])
+    assert "<b>1</b>" in texts_sent(tg)[-1]
+
+
+async def test_backlog_skips_tenders_closed_on_the_bots_clock(env_after_deadline):
+    # A month later the same tender is closed: there is nothing to count.
+    send, tg, sessions = env_after_deadline
+    await save_pumps_filter(send, sessions)
+    assert texts_sent(tg)[-1] == texts.SAVED
 
 
 async def test_wizard_needs_keywords_or_codes(env):
