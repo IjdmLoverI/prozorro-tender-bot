@@ -60,11 +60,13 @@ ProZorro public API ──► poller ──► SQLite ──► notifier ──�
 - On the first start the bot reads the feed backwards for `BACKFILL_HOURS`, then follows it
   forward from the saved offset, so a restart neither loses nor repeats tenders.
 - The feed only carries status and procedure type. Full details are fetched once per tender
-  (5 at a time), with retries and backoff on 429/5xx.
+  (5 at a time), with retries and backoff on 429/5xx. A stored tender is not read again, so the
+  bot does not notice a moved deadline or a cancellation.
 
 **Storing and sending**
 - Stored tenders are trimmed to the fields the bot uses; buyers' contact persons are never
   saved.
+- Tenders that have ended are deleted 30 days after the bot first saw them.
 - The notifier stays under Telegram's limits: about 25 messages a second overall and one a
   second per chat. It honours `retry_after`.
 
@@ -94,7 +96,7 @@ Python 3.12+: `pip install -e . && python -m tenderbot`.
 
 ## Development
 
-Tests and lint run in Docker, so nothing is installed on your machine (140 tests):
+Tests and lint run in Docker, so nothing is installed on your machine (145 tests):
 
 ```bash
 docker build --target dev -t tenderbot-dev .

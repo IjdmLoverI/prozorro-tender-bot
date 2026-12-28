@@ -1,5 +1,9 @@
 """The dialogue end to end: updates in, recorded Bot API calls out."""
 
+import asyncio
+import contextlib
+import sqlite3
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -9,6 +13,7 @@ from conftest import load
 from telegram_fake import callback_update, make_bot, message_update
 from tenderbot import db, texts
 from tenderbot.bot import keyboards as kb
+from tenderbot.bot import wizard
 from tenderbot.config import Settings
 from tenderbot.main import build_dispatcher
 from tenderbot.matcher import Filter
@@ -127,6 +132,54 @@ async def test_backlog_skips_tenders_closed_on_the_bots_clock(env_after_deadline
     send, tg, sessions = env_after_deadline
     await save_pumps_filter(send, sessions)
     assert texts_sent(tg)[-1] == texts.SAVED
+
+
+async def test_matching_a_new_filter_blocks_nobody(env, monkeypatch, tmp_path):
+    send, tg, sessions = env
+    threads = []
+
+    def matches_while_another_writes(tender, f, *, now):
+        threads.append(threading.current_thread())
+        with contextlib.closing(sqlite3.connect(tmp_path / "t.db", timeout=0)) as other:
+            other.execute("UPDATE tenders SET seen_at = seen_at")
+            other.commit()
+        return True
+
+    monkeypatch.setattr(wizard, "matches", matches_while_another_writes)
+    await save_pumps_filter(send, sessions)
+    assert "<b>1</b>" in texts_sent(tg)[-1]
+    assert threads
+    assert threading.main_thread() not in threads
+
+
+async def test_a_tender_stored_during_matching_is_not_lost(env, monkeypatch):
+    send, tg, sessions = env
+
+    async def nothing_stored_yet(session, now):
+        return {}
+
+    monkeypatch.setattr(db, "open_payloads", nothing_stored_yet)
+    await save_pumps_filter(send, sessions)
+    assert "<b>1</b>" in texts_sent(tg)[-1]
+
+
+async def test_a_failed_save_can_be_repeated_and_saves_once(env, monkeypatch):
+    send, tg, sessions = env
+    add_filter = db.add_filter
+
+    async def locked(*args):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(db, "add_filter", locked)
+    with pytest.raises(RuntimeError):
+        await save_pumps_filter(send, sessions)
+    monkeypatch.setattr(db, "add_filter", add_filter)
+
+    save = callback_update(kb.WizardCb(action="save").pack())
+    await asyncio.gather(send(save), send(save))
+    assert "<b>1</b>" in texts_sent(tg)[-1]
+    async with sessions() as s:
+        assert len(await db.list_filters(s, 1)) == 1
 
 
 async def test_wizard_needs_keywords_or_codes(env):

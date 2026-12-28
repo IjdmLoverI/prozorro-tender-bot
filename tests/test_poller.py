@@ -139,6 +139,46 @@ async def test_on_match_is_called(sessions):
     assert calls == [1]
 
 
+async def test_old_ended_tenders_are_deleted_once_a_day(sessions):
+    now = NOW
+
+    async def store(tender_id, *, seen, ended):
+        async with sessions.begin() as s:
+            await s.execute(
+                db.TenderRow.__table__.insert().values(
+                    id=tender_id,
+                    tender_id=tender_id,
+                    seen_at=now - timedelta(days=seen),
+                    end_date=now - timedelta(days=ended),
+                    payload={},
+                )
+            )
+            filter_id = await db.add_filter(s, 1, Filter(keywords=("насос",)))
+            await db.add_match(s, 1, filter_id, tender_id)
+
+    async def stored():
+        async with sessions() as s:
+            return (
+                set(await s.scalars(db.select(db.TenderRow.id))),
+                set(await s.scalars(db.select(db.Match.tender_id))),
+            )
+
+    await store("old", seen=31, ended=5)
+    await store("still open", seen=31, ended=-1)
+    await store("recent", seen=29, ended=5)
+    poller = Poller(FakeClient(), sessions, Settings(_env_file=None), clock=lambda: now)
+    await poller.clean_up()
+    assert await stored() == ({"still open", "recent"},) * 2
+
+    await store("old", seen=31, ended=5)
+    now += timedelta(hours=23)
+    await poller.clean_up()
+    assert "old" in (await stored())[0]
+    now += timedelta(hours=1)
+    await poller.clean_up()
+    assert "old" not in (await stored())[0]
+
+
 async def test_run_stops_on_event(sessions):
     poller = make_poller(FakeClient(), sessions)
     poller.settings.poll_interval = 0.01
