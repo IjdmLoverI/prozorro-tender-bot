@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderbot import db, texts
 from tenderbot.bot import keyboards as kb
-from tenderbot.bot.common import edit_or_send
+from tenderbot.bot.common import Clock, edit_or_send
 from tenderbot.config import Settings
 from tenderbot.export import build_xlsx
 from tenderbot.notifier import Notifier
@@ -101,9 +101,10 @@ async def export(
     state: FSMContext,
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
+    clock: Clock = db.utcnow,
 ):
     await state.clear()
-    now = datetime.now(UTC)
+    now = clock()
     async with sessions() as session:
         rows = await db.matches_since(session, message.chat.id, now - timedelta(days=7))
     if not rows:

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import FIXTURES, load
+from conftest import RECORDED, load
 from tenderbot import db
 from tenderbot.config import Settings
 from tenderbot.matcher import Filter
@@ -11,7 +11,7 @@ from tenderbot.poller import Poller
 from tenderbot.prozorro import FeedItem, FeedPage, ProzorroError
 
 NOW = datetime.fromisoformat("2026-10-01T15:00:00+03:00")
-TENDERS = {load(p.name)["id"]: load(p.name) for p in FIXTURES.glob("tender_*.json")}
+TENDERS = {load(p.name)["id"]: load(p.name) for p in RECORDED.glob("tender_*.json")}
 PUMPS = load("tender_aboveThreshold_active_tendering.json")["id"]
 PRINTERS = load("tender_priceQuotation_active_tendering.json")["id"]
 
@@ -137,6 +137,46 @@ async def test_on_match_is_called(sessions):
     poller = make_poller(FakeClient(), sessions, on_match=lambda: calls.append(1))
     await poller.process([item(PUMPS)])
     assert calls == [1]
+
+
+async def test_old_ended_tenders_are_deleted_once_a_day(sessions):
+    now = NOW
+
+    async def store(tender_id, *, seen, ended):
+        async with sessions.begin() as s:
+            await s.execute(
+                db.TenderRow.__table__.insert().values(
+                    id=tender_id,
+                    tender_id=tender_id,
+                    seen_at=now - timedelta(days=seen),
+                    end_date=now - timedelta(days=ended),
+                    payload={},
+                )
+            )
+            filter_id = await db.add_filter(s, 1, Filter(keywords=("насос",)))
+            await db.add_match(s, 1, filter_id, tender_id)
+
+    async def stored():
+        async with sessions() as s:
+            return (
+                set(await s.scalars(db.select(db.TenderRow.id))),
+                set(await s.scalars(db.select(db.Match.tender_id))),
+            )
+
+    await store("old", seen=31, ended=5)
+    await store("still open", seen=31, ended=-1)
+    await store("recent", seen=29, ended=5)
+    poller = Poller(FakeClient(), sessions, Settings(_env_file=None), clock=lambda: now)
+    await poller.clean_up()
+    assert await stored() == ({"still open", "recent"},) * 2
+
+    await store("old", seen=31, ended=5)
+    now += timedelta(hours=23)
+    await poller.clean_up()
+    assert "old" in (await stored())[0]
+    now += timedelta(hours=1)
+    await poller.clean_up()
+    assert "old" not in (await stored())[0]
 
 
 async def test_run_stops_on_event(sessions):

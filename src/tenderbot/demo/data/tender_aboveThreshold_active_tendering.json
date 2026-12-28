@@ -1,0 +1,96 @@
+{
+  "id": "56e95b82c310410d9774ac1648c95049",
+  "tenderID": "UA-2026-10-01-007508-a",
+  "title": "Насоси та компресори",
+  "status": "active.tendering",
+  "procurementMethodType": "aboveThreshold",
+  "mainProcurementCategory": "goods",
+  "dateModified": "2026-10-01T14:24:26.855730+03:00",
+  "value": {
+    "currency": "UAH",
+    "valueAddedTaxIncluded": false,
+    "amount": 266666.66
+  },
+  "tenderPeriod": {
+    "startDate": "2026-10-01T14:22:15.223019+03:00",
+    "endDate": "2026-10-19T09:00:00+03:00"
+  },
+  "enquiryPeriod": {
+    "startDate": "2026-10-01T14:22:15.223019+03:00",
+    "endDate": "2026-10-16T00:00:00+03:00",
+    "clarificationsUntil": "2026-10-19T00:00:00+03:00",
+    "invalidationDate": "2026-10-01T14:24:26.855730+03:00"
+  },
+  "procuringEntity": {
+    "name": "КОМУНАЛЬНЕ ПІДПРИЄМСТВО \"ІЗЯСЛАВВОДОКАНАЛ\" ІЗЯСЛАВСЬКОЇ МІСЬКОЇ РАДИ",
+    "address": {
+      "region": "Хмельницька область",
+      "locality": "м. Ізяслав",
+      "countryName": "Україна"
+    }
+  },
+  "items": [
+    {
+      "description": "Насосний агрегат свердловинний з двигуном 5,5 кВт",
+      "classification": {
+        "description": "Насоси та компресори",
+        "scheme": "ДК021",
+        "id": "42120000-6"
+      },
+      "deliveryAddress": {
+        "region": "Хмельницька область",
+        "locality": "Ізяслав",
+        "countryName": "Україна"
+      }
+    },
+    {
+      "description": "Насосний агрегат свердловинний з двигуном 9,2 кВт",
+      "classification": {
+        "description": "Насоси та компресори",
+        "scheme": "ДК021",
+        "id": "42120000-6"
+      },
+      "deliveryAddress": {
+        "region": "Хмельницька область",
+        "locality": "Ізяслав",
+        "countryName": "Україна"
+      }
+    },
+    {
+      "description": "Насосний агрегат свердловинний з двигуном 13 кВт",
+      "classification": {
+        "description": "Насоси та компресори",
+        "scheme": "ДК021",
+        "id": "42120000-6"
+      },
+      "deliveryAddress": {
+        "region": "Хмельницька область",
+        "locality": "Ізяслав",
+        "countryName": "Україна"
+      }
+    },
+    {
+      "description": "Насосний агрегат свердловинний з двигуном 15 кВт",
+      "classification": {
+        "description": "Насоси та компресори",
+        "scheme": "ДК021",
+        "id": "42120000-6"
+      },
+      "deliveryAddress": {
+        "region": "Хмельницька область",
+        "locality": "Ізяслав",
+        "countryName": "Україна"
+      }
+    }
+  ],
+  "lots": [
+    {
+      "title": "Насоси та компресори",
+      "value": {
+        "currency": "UAH",
+        "valueAddedTaxIncluded": false,
+        "amount": 266666.66
+      }
+    }
+  ]
+}

@@ -24,6 +24,7 @@ PAGE_LIMIT = 1000
 # this many times, then it is given up so one broken record cannot stall everything.
 MAX_TENDER_ATTEMPTS = 5
 BACKFILL_ATTEMPTS = 3
+CLEANUP_INTERVAL = timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class Poller:
         self.clock = clock
         self.on_match = on_match  # nudges the notifier so it does not wait for its next tick
         self._failures: dict[str, int] = {}
+        self._cleaned_at: datetime | None = None
 
     def wanted(self, item: FeedItem) -> bool:
         return (
@@ -152,6 +154,22 @@ class Poller:
             self.on_match()
         return Outcome(new_matches, retry)
 
+    async def clean_up(self) -> None:
+        """Once a day, delete tenders that ended long ago; in batches to keep the locks short."""
+        now = self.clock()
+        if self._cleaned_at is not None and now - self._cleaned_at < CLEANUP_INTERVAL:
+            return
+        total = 0
+        while True:
+            async with self.sessions.begin() as session:
+                deleted = await db.delete_ended_tenders(session, now)
+            if not deleted:
+                break
+            total += deleted
+        self._cleaned_at = now
+        if total:
+            log.info("deleted %d old tenders", total)
+
     async def run(self, stop: asyncio.Event) -> None:
         offset: str | None = None
         while not stop.is_set():
@@ -160,6 +178,7 @@ class Poller:
                 if offset is None:
                     offset = await self.ensure_offset()
                 offset, count = await self.step(offset)
+                await self.clean_up()
             except ProzorroError as exc:
                 log.warning("feed error: %s", exc)
             except Exception:  # a bad page or a locked database must not end polling

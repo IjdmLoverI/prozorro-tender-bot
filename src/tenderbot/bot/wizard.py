@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+from datetime import datetime
 from html import escape
+from typing import Any
 
 from aiogram import Bot, F, Router
 from aiogram.filters import StateFilter
@@ -14,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tenderbot import db, texts
 from tenderbot.bot import keyboards as kb
-from tenderbot.bot.common import edit_or_send, set_markup
+from tenderbot.bot.common import Clock, edit_or_send, set_markup
 from tenderbot.matcher import Filter, matches, parse_budget, parse_cpv, parse_list
 from tenderbot.notifier import Notifier
 from tenderbot.regions import REGIONS
@@ -177,28 +179,57 @@ async def skip_budget(query: CallbackQuery, state: FSMContext, bot: Bot):
     await ask_confirm(bot, query.from_user.id, state)
 
 
+def matching_ids(payloads: dict[str, Any], f: Filter, now: datetime) -> list[str]:
+    return [
+        tender_id
+        for tender_id, payload in payloads.items()
+        if matches(db.decode_tender(payload), f, now=now)
+    ]
+
+
+async def store_filter(
+    sessions: async_sessionmaker[AsyncSession], chat_id: int, f: Filter, now: datetime
+) -> int:
+    """Save the filter and record, without sending cards, the known open tenders that fit it."""
+    async with sessions() as session:
+        payloads = await db.open_payloads(session, now)
+    found = await asyncio.to_thread(matching_ids, payloads, f, now)
+
+    async with sessions.begin() as session:
+        filter_id = await db.add_filter(session, chat_id, f)
+        # Stored by the poller in the meantime, when it did not know this filter yet.
+        for tender_id in await db.open_tender_ids(session, now) - payloads.keys():
+            row = await session.get_one(db.TenderRow, tender_id)
+            if matches(row.to_tender(), f, now=now):
+                found.append(tender_id)
+        added = [
+            await db.add_match(session, chat_id, filter_id, tender_id, sent=True)
+            for tender_id in found
+        ]
+    return sum(added)
+
+
 async def save(
     query: CallbackQuery,
     state: FSMContext,
     bot: Bot,
     sessions: async_sessionmaker[AsyncSession],
     notifier: Notifier,
+    clock: Clock = db.utcnow,
 ):
-    await query.answer()
-    f = draft_filter(await state.get_data())
+    data = await state.get_data()
+    await state.clear()  # first, so a second tap while saving finds nothing to save
+    if not data:
+        await query.answer()
+        return
+    try:
+        await query.answer()
+        backlog = await store_filter(sessions, query.from_user.id, draft_filter(data), clock())
+    except Exception:
+        await state.set_data(data)  # not saved: the same button must still work
+        await state.set_state(NewFilter.confirm)
+        raise
     chat_id = query.from_user.id
-    now = datetime.now(UTC)
-    async with sessions.begin() as session:
-        filter_id = await db.add_filter(session, chat_id, f)
-        # Tenders already known and still open: record them without a flood of cards.
-        backlog = 0
-        for tender in await db.open_tenders(session, now):
-            if matches(tender, f, now=now) and await db.add_match(
-                session, chat_id, filter_id, tender.id, sent=True
-            ):
-                backlog += 1
-    # Saved: only now is it safe to forget the dialogue and touch the old message.
-    await state.clear()
     await set_markup(query, None)
     text = texts.SAVED_WITH_BACKLOG.format(count=backlog) if backlog else texts.SAVED
     await bot.send_message(chat_id, text)

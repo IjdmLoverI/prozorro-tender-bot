@@ -1,0 +1,42 @@
+{
+  "id": "3dc6b6712c0a41119675c333d3e1e001",
+  "tenderID": "UA-2026-10-01-007545-a",
+  "title": "Багатофункціональні пристрої НУШ",
+  "status": "active.tendering",
+  "procurementMethodType": "priceQuotation",
+  "mainProcurementCategory": "goods",
+  "dateModified": "2026-10-01T14:24:13.928248+03:00",
+  "value": {
+    "amount": 19583.33,
+    "currency": "UAH",
+    "valueAddedTaxIncluded": false
+  },
+  "tenderPeriod": {
+    "startDate": "2026-10-01T14:24:13.928248+03:00",
+    "endDate": "2026-10-06T18:00:00+03:00"
+  },
+  "enquiryPeriod": null,
+  "procuringEntity": {
+    "name": "Інститут механіки ім.С.П.Тимошенка НАН України",
+    "address": {
+      "region": "Київська область",
+      "locality": "м. Київ",
+      "countryName": "Україна"
+    }
+  },
+  "items": [
+    {
+      "description": "Багатофункціональні пристрої НУШ",
+      "classification": {
+        "description": "Комп’ютерне обладнання",
+        "scheme": "ДК021",
+        "id": "30230000-0"
+      },
+      "deliveryAddress": {
+        "region": "м. Київ",
+        "countryName": "Україна"
+      }
+    }
+  ],
+  "lots": []
+}

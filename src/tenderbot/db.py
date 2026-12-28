@@ -6,6 +6,7 @@ picks the dialect at run time.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -16,6 +17,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    ColumnElement,
     Date,
     DateTime,
     Float,
@@ -23,10 +25,12 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    and_,
     delete,
     event,
     func,
     select,
+    type_coerce,
     update,
 )
 from sqlalchemy.engine import make_url
@@ -290,15 +294,51 @@ async def add_match(
     return result.rowcount > 0
 
 
-async def open_tenders(session: AsyncSession, now: datetime, *, days: int = 14) -> list[Tender]:
-    """Stored tenders seen in the last `days` that still take offers at `now`."""
-    rows = await session.scalars(
-        select(TenderRow).where(
-            TenderRow.seen_at >= as_utc(now) - timedelta(days=days),
-            (TenderRow.end_date.is_(None)) | (TenderRow.end_date > as_utc(now)),
-        )
+def _open_at(now: datetime, days: int = 14) -> ColumnElement[bool]:
+    """Seen in the last `days` and still taking offers at `now`."""
+    return and_(
+        TenderRow.seen_at >= as_utc(now) - timedelta(days=days),
+        (TenderRow.end_date.is_(None)) | (TenderRow.end_date > as_utc(now)),
     )
-    return [r.to_tender() for r in rows]
+
+
+async def open_tender_ids(session: AsyncSession, now: datetime) -> set[str]:
+    return set(await session.scalars(select(TenderRow.id).where(_open_at(now))))
+
+
+async def open_payloads(session: AsyncSession, now: datetime) -> dict[str, Any]:
+    """Payloads of the open tenders by id, for `decode_tender`.
+
+    They are not decoded here: thousands of them would hold up the event loop.
+    """
+    rows = await session.execute(
+        select(TenderRow.id, type_coerce(TenderRow.payload, String)).where(_open_at(now))
+    )
+    return {tender_id: payload for tender_id, payload in rows}
+
+
+def decode_tender(payload: Any) -> Tender:
+    # Some database drivers decode JSON on their own.
+    return parse_tender(json.loads(payload) if isinstance(payload, str) else payload)
+
+
+async def delete_ended_tenders(
+    session: AsyncSession, now: datetime, *, days: int = 30, limit: int = 500
+) -> int:
+    """Delete up to `limit` tenders that ended and were seen over `days` ago, with matches."""
+    old = (
+        select(TenderRow.id)
+        .where(
+            TenderRow.seen_at < as_utc(now) - timedelta(days=days),
+            TenderRow.end_date < as_utc(now),
+        )
+        .limit(limit)
+    )
+    ids = list(await session.scalars(old))
+    if ids:
+        await session.execute(delete(Match).where(Match.tender_id.in_(ids)))
+        await session.execute(delete(TenderRow).where(TenderRow.id.in_(ids)))
+    return len(ids)
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 """Regression tests for problems found in code review, one per finding."""
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -137,17 +138,18 @@ class FlakyFeed(FakeClient):
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
         self.feed_calls = 0
+        self.polled_again = asyncio.Event()
 
     async def feed(self, offset, *, descending=False, limit=1000):
         self.feed_calls += 1
+        if self.feed_calls == 2:
+            self.polled_again.set()
         if self.feed_calls == 1:
             raise ValueError("not json")
         return await super().feed(offset, descending=descending, limit=limit)
 
 
 async def test_run_survives_unexpected_errors(sessions):  # noqa: F811
-    import asyncio
-
     client = FlakyFeed()
     poller = make_poller(client, sessions)
     poller.settings.poll_interval = 0.01
@@ -155,7 +157,7 @@ async def test_run_survives_unexpected_errors(sessions):  # noqa: F811
         await db.set_offset(s, "o")
     stop = asyncio.Event()
     task = asyncio.create_task(poller.run(stop))
-    await asyncio.sleep(0.1)
+    await asyncio.wait_for(client.polled_again.wait(), timeout=5)  # not a fixed sleep
     stop.set()
     await asyncio.wait_for(task, timeout=1)
     assert client.feed_calls >= 2  # kept polling after the first failure

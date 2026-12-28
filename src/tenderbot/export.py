@@ -71,11 +71,15 @@ def build_xlsx(rows: list[tuple[datetime, Tender]], zone: ZoneInfo) -> bytes:
             ]
         )
         r = ws.max_row
+        for cell in ws[r]:
+            if cell.data_type == "f":  # openpyxl takes any text that starts with "=" for a formula
+                cell.data_type = "s"
         link = ws.cell(row=r, column=len(COLUMNS))
         link.hyperlink = t.url
         link.font = Font(color="0563C1", underline="single")
         ws.cell(row=r, column=1).number_format = "dd.mm.yyyy hh:mm"
-        ws.cell(row=r, column=6).number_format = "# ##0.00"
+        # Excel shows the separators of the reader's locale: spaces with Ukrainian settings.
+        ws.cell(row=r, column=6).number_format = "#,##0.00"
         ws.cell(row=r, column=9).number_format = "dd.mm.yyyy hh:mm"
 
     ws.freeze_panes = "A2"

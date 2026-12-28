@@ -6,13 +6,15 @@ from typing import Any
 
 import pytest
 
+from tenderbot.demo import DATA_DIR as RECORDED
 from tenderbot.models import Tender, parse_tender
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures"  # the feed page; recorded tenders: RECORDED
 
 
 def load(name: str) -> dict[str, Any]:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    folder = RECORDED if name.startswith("tender_") else FIXTURES
+    return json.loads((folder / name).read_text(encoding="utf-8"))
 
 
 @pytest.fixture
